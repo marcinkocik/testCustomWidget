@@ -1,40 +1,994 @@
-<!DOCTYPE html>
-<html>
-<head>
-  <script src="https://js.jotform.com/JotFormCustomWidget.min.js"></script>
-  <style>
-    body { margin: 0; padding: 0; }
-    iframe { width: 100%; height: 315px; border: none; display: block; }
-  </style>
-</head>
-<body>
-  <iframe id="yt-player" allow="autoplay; encrypted-media" allowfullscreen></iframe>
-
-  <script>
-    JFCustomWidget.subscribe('ready', function () {
-      var settings = JFCustomWidget.getWidgetSetting;
-      var videoUrl  = settings('videoUrl')  || '';
-      var autoplay  = settings('autoplay')  === 'true' ? 1 : 0;
-      var mute      = settings('mute')      === 'true' ? 1 : 0;
-
-      if (videoUrl) {
-        var videoId = extractVideoId(videoUrl);
-        if (videoId) {
-          document.getElementById('yt-player').src =
-            'https://www.youtube.com/embed/' + videoId +
-            '?autoplay=' + autoplay +
-            '&mute=' + mute +
-            '&rel=0';
-        }
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Smarty Address Autocomplete</title>
+    <script src="//js.jotform.com/JotFormCustomWidget.min.js"></script>
+    <style>
+      :root {
+        --border: #b8bdc9;
+        --border-focus: #2e69ff;
+        --text: #2c3345;
+        --muted: #8d8fa8;
+        --disabled-bg: #f3f3fe;
+        --hover-bg: #e9efff;
+        --error: #f23a3c;
+        --radius: 4px;
       }
-    });
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 40px 16px;
+        font-family:
+          Inter,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          Helvetica,
+          Arial,
+          sans-serif;
+        color: var(--text);
+        background: #f3f3fe;
+      }
+      .form-card {
+        max-width: 640px;
+        margin: 0 auto;
+        background: #fff;
+        border-radius: 8px;
+        padding: 40px 48px;
+        box-shadow: 0 4px 4px rgba(87, 100, 126, 0.21);
+      }
+      h1 {
+        font-size: 24px;
+        margin: 0 0 24px;
+      }
+      .form-label {
+        display: block;
+        font-size: 15px;
+        font-weight: 500;
+        margin-bottom: 8px;
+      }
+      .form-label .required {
+        color: var(--error);
+        margin-left: 2px;
+      }
 
-    function extractVideoId(url) {
-      var match = url.match(
-        /(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
-      );
-      return match ? match[1] : null;
-    }
-  </script>
-</body>
+      /* ---- Widget ---- */
+      .us-autocomplete-widget {
+        position: relative;
+        width: 100%;
+        max-width: 500px;
+      }
+      .us-autocomplete-widget input,
+      .us-autocomplete-widget select {
+        width: 100%;
+        height: 40px;
+        padding: 0 10px;
+        font: inherit;
+        font-size: 15px;
+        color: var(--text);
+        background: #fff;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        outline: none;
+        transition:
+          border-color 0.15s,
+          box-shadow 0.15s;
+      }
+      .us-autocomplete-widget input::placeholder {
+        color: var(--muted);
+      }
+      .us-autocomplete-widget select {
+        cursor: pointer;
+      }
+      .us-autocomplete-widget input:focus:not(:disabled),
+      .us-autocomplete-widget select:focus {
+        border-color: var(--border-focus);
+        box-shadow: 0 0 0 3px rgba(46, 105, 255, 0.2);
+      }
+      .us-autocomplete-widget input:disabled {
+        background: var(--disabled-bg);
+        cursor: not-allowed;
+      }
+      .us-autocomplete-widget.has-error input:not(:disabled) {
+        border-color: var(--error);
+      }
+
+      .us-autocomplete-pro-input-container {
+        position: relative;
+      }
+      .disabled-inputs {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        margin-top: 12px;
+      }
+      .city-and-county,
+      .state-and-zip {
+        display: flex;
+        gap: 12px;
+      }
+      .city-and-county input,
+      .state-and-zip input {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .us-autocomplete-pro-menu {
+        display: none;
+        position: absolute;
+        top: 42px;
+        left: 0;
+        right: 0;
+        z-index: 10;
+        margin: 0;
+        padding: 4px 0;
+        list-style: none;
+        max-height: 260px;
+        overflow-y: auto;
+        background: #fff;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+      }
+      .us-autocomplete-pro-menu.open {
+        display: block;
+      }
+      .us-autocomplete-pro-menu li > div {
+        position: relative;
+        padding: 8px 12px;
+        font-size: 14px;
+        cursor: pointer;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .us-autocomplete-pro-menu li.has-entries > div {
+        padding-right: 28px;
+      }
+      .us-autocomplete-pro-menu li.ui-state-focus > div {
+        background: var(--hover-bg);
+      }
+      .us-autocomplete-pro-menu li.ui-state-disabled > div {
+        color: var(--muted);
+        cursor: default;
+      }
+      .us-autocomplete-pro-menu b {
+        font-weight: 600;
+      }
+      .caret {
+        position: absolute;
+        right: 10px;
+        top: 50%;
+        width: 0;
+        height: 0;
+        margin-top: -5px;
+        border-top: 5px solid transparent;
+        border-bottom: 5px solid transparent;
+        border-left: 6px solid var(--muted);
+      }
+      .verified-status {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 16px;
+        font-size: 14px;
+        font-weight: 500;
+        color: #8d8fa8; /* gray = not verified */
+        cursor: default;
+        user-select: none;
+      }
+      .verified-status input[type='checkbox'] {
+        width: 16px;
+        height: 16px;
+        margin: 0;
+        accent-color: #18bd5b;
+        cursor: default;
+      }
+      .verified-status.is-verified {
+        color: #18a84f;
+      } /* green = verified */
+      .error-message {
+        display: none;
+        margin-top: 8px;
+        font-size: 13px;
+        color: var(--error);
+      }
+      .has-error .error-message {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <form class="form-card" id="demoForm" novalidate>
+      <h1>Smarty widget test</h1>
+
+      <label class="form-label" for="us-autocomplete-pro-address-input">
+        Smarty component<span class="required">*</span>
+      </label>
+
+      <div class="us-autocomplete-widget" id="addressWidget">
+        <div class="us-autocomplete-pro-input-container">
+          <input
+            type="text"
+            id="us-autocomplete-pro-address-input"
+            placeholder="Street address"
+            autocomplete="off"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded="false"
+            aria-controls="addressMenu"
+          />
+          <ul class="us-autocomplete-pro-menu" id="addressMenu" role="listbox"></ul>
+
+          <div class="disabled-inputs">
+            <div class="city-and-county">
+              <input type="text" id="city" placeholder="City" aria-label="City" />
+              <input type="text" id="county" placeholder="County" aria-label="County" />
+            </div>
+            <div class="state-and-zip">
+              <input type="text" id="state" placeholder="State" aria-label="State" />
+              <input type="text" id="zip" placeholder="Zip Code" aria-label="Zip Code" />
+            </div>
+            <div class="country-row">
+              <!-- Options are filled from COUNTRIES in the script -->
+              <select id="country" name="country" aria-label="Country"></select>
+            </div>
+          </div>
+        </div>
+        <!-- Read-only: set by the widget when an address is picked from the lookup -->
+        <label class="verified-status" id="verifiedStatus">
+          <input type="checkbox" id="addressVerified" disabled />
+          <span id="verifiedText" aria-live="polite">Address is not verified</span>
+        </label>
+        <!-- Submitted verification status (disabled checkboxes aren't submitted, so it lives here) -->
+        <input type="hidden" name="addressVerified" id="addressVerifiedValue" value="ADDRESS_NOT_VERIFIED" />
+        <!-- Combined value in the same format Jotform stores -->
+        <input type="hidden" name="address" id="addressValue" />
+        <div class="error-message">This field is required.</div>
+      </div>
+    </form>
+
+    <script>
+      (function () {
+        /* ================= CONFIG ================= */
+        const CONFIG = {
+          // Smarty *embedded* key.
+          // Embedded keys only work from hostnames you've whitelisted in your Smarty account.
+          // true  = City/County/State/Zip are editable & no "Unable to verify" message ("manualEntry")
+          // false = City/County/State/Zip are locked and filled only from a selected suggestion
+          // Only applies when Country is "United States". For any other country Smarty isn't used,
+          // so City/State/Zip are always editable and County is disabled, whatever this is set to.
+          manualEntry: true,
+          required: true,
+          debounceMs: 150,
+          maxLength: 100, // max characters for Street, City, County, State and Zip Code
+          lookupApiUrl: 'https://us-autocomplete.api.smarty.com/v2/lookup',
+          // Called after a suggestion is picked, to get the county (same htmlKey)
+          streetApiUrl: 'https://us-street.api.smarty.com/street-address',
+        };
+        /* ========================================== */
+
+        const FIELDS = [
+          { key: 'street', placeholder: 'Street address' },
+          { key: 'city', placeholder: 'City' },
+          { key: 'county', placeholder: 'County' },
+          { key: 'state', placeholder: 'State' },
+          { key: 'zip', placeholder: 'Zip Code' },
+        ];
+
+        const DATA_ELEMENT_SETTINGS = {
+          street: 'streetDataElement',
+          city: 'cityDataElement',
+          county: 'countyDataElement',
+          state: 'stateDataElement',
+          zipCode: 'zipCodeDataElement',
+          country: 'countryDataElement',
+          addressVerified: 'addressVerifiedDataElement',
+        };
+
+        // Smarty lookups and County only apply to this country
+        const US = 'United States';
+        const COUNTRIES = [
+          'Afghanistan',
+          'Åland Islands',
+          'Albania',
+          'Algeria',
+          'American Samoa',
+          'Andorra',
+          'Angola',
+          'Anguilla',
+          'Antarctica',
+          'Antigua & Barbuda',
+          'Argentina',
+          'Armenia',
+          'Aruba',
+          'Australia',
+          'Austria',
+          'Azerbaijan',
+          'Bahamas',
+          'Bahrain',
+          'Bangladesh',
+          'Barbados',
+          'Belarus',
+          'Belgium',
+          'Belize',
+          'Benin',
+          'Bermuda',
+          'Bhutan',
+          'Bolivia',
+          'Bosnia & Herzegovina',
+          'Botswana',
+          'Bouvet Island',
+          'Brazil',
+          'British Indian Ocean Territory',
+          'British Virgin Islands',
+          'Brunei',
+          'Bulgaria',
+          'Burkina Faso',
+          'Burundi',
+          'Cambodia',
+          'Cameroon',
+          'Canada',
+          'Cape Verde',
+          'Caribbean Netherlands',
+          'Cayman Islands',
+          'Central African Republic',
+          'Chad',
+          'Chile',
+          'China',
+          'Christmas Island',
+          'Cocos (Keeling) Islands',
+          'Colombia',
+          'Comoros',
+          'Congo - Brazzaville',
+          'Congo - Kinshasa',
+          'Cook Islands',
+          'Costa Rica',
+          'Côte d’Ivoire',
+          'Croatia',
+          'Cuba',
+          'Curaçao',
+          'Cyprus',
+          'Czechia',
+          'Denmark',
+          'Djibouti',
+          'Dominica',
+          'Dominican Republic',
+          'Ecuador',
+          'Egypt',
+          'El Salvador',
+          'Equatorial Guinea',
+          'Eritrea',
+          'Estonia',
+          'Eswatini',
+          'Ethiopia',
+          'Falkland Islands',
+          'Faroe Islands',
+          'Fiji',
+          'Finland',
+          'France',
+          'French Guiana',
+          'French Polynesia',
+          'French Southern Territories',
+          'Gabon',
+          'Gambia',
+          'Georgia',
+          'Germany',
+          'Ghana',
+          'Gibraltar',
+          'Greece',
+          'Greenland',
+          'Grenada',
+          'Guadeloupe',
+          'Guam',
+          'Guatemala',
+          'Guernsey',
+          'Guinea',
+          'Guinea-Bissau',
+          'Guyana',
+          'Haiti',
+          'Heard & McDonald Islands',
+          'Honduras',
+          'Hong Kong SAR China',
+          'Hungary',
+          'Iceland',
+          'India',
+          'Indonesia',
+          'Iran',
+          'Iraq',
+          'Ireland',
+          'Isle of Man',
+          'Israel',
+          'Italy',
+          'Jamaica',
+          'Japan',
+          'Jersey',
+          'Jordan',
+          'Kazakhstan',
+          'Kenya',
+          'Kiribati',
+          'Kuwait',
+          'Kyrgyzstan',
+          'Laos',
+          'Latvia',
+          'Lebanon',
+          'Lesotho',
+          'Liberia',
+          'Libya',
+          'Liechtenstein',
+          'Lithuania',
+          'Luxembourg',
+          'Macao SAR China',
+          'Madagascar',
+          'Malawi',
+          'Malaysia',
+          'Maldives',
+          'Mali',
+          'Malta',
+          'Marshall Islands',
+          'Martinique',
+          'Mauritania',
+          'Mauritius',
+          'Mayotte',
+          'Mexico',
+          'Micronesia',
+          'Moldova',
+          'Monaco',
+          'Mongolia',
+          'Montenegro',
+          'Montserrat',
+          'Morocco',
+          'Mozambique',
+          'Myanmar (Burma)',
+          'Namibia',
+          'Nauru',
+          'Nepal',
+          'Netherlands',
+          'New Caledonia',
+          'New Zealand',
+          'Nicaragua',
+          'Niger',
+          'Nigeria',
+          'Niue',
+          'Norfolk Island',
+          'North Korea',
+          'North Macedonia',
+          'Northern Mariana Islands',
+          'Norway',
+          'Oman',
+          'Pakistan',
+          'Palau',
+          'Palestinian Territories',
+          'Panama',
+          'Papua New Guinea',
+          'Paraguay',
+          'Peru',
+          'Philippines',
+          'Pitcairn Islands',
+          'Poland',
+          'Portugal',
+          'Puerto Rico',
+          'Qatar',
+          'Réunion',
+          'Romania',
+          'Russia',
+          'Rwanda',
+          'Samoa',
+          'San Marino',
+          'São Tomé & Príncipe',
+          'Saudi Arabia',
+          'Senegal',
+          'Serbia',
+          'Seychelles',
+          'Sierra Leone',
+          'Singapore',
+          'Sint Maarten',
+          'Slovakia',
+          'Slovenia',
+          'Solomon Islands',
+          'Somalia',
+          'South Africa',
+          'South Georgia & South Sandwich Islands',
+          'South Korea',
+          'South Sudan',
+          'Spain',
+          'Sri Lanka',
+          'St. Barthélemy',
+          'St. Helena',
+          'St. Kitts & Nevis',
+          'St. Lucia',
+          'St. Martin',
+          'St. Pierre & Miquelon',
+          'St. Vincent & Grenadines',
+          'Sudan',
+          'Suriname',
+          'Svalbard & Jan Mayen',
+          'Sweden',
+          'Switzerland',
+          'Syria',
+          'Taiwan',
+          'Tajikistan',
+          'Tanzania',
+          'Thailand',
+          'Timor-Leste',
+          'Togo',
+          'Tokelau',
+          'Tonga',
+          'Trinidad & Tobago',
+          'Tunisia',
+          'Turkey',
+          'Turkmenistan',
+          'Turks & Caicos Islands',
+          'Tuvalu',
+          'U.S. Outlying Islands',
+          'U.S. Virgin Islands',
+          'Uganda',
+          'Ukraine',
+          'United Arab Emirates',
+          'United Kingdom',
+          'United States',
+          'Uruguay',
+          'Uzbekistan',
+          'Vanuatu',
+          'Vatican City',
+          'Venezuela',
+          'Vietnam',
+          'Wallis & Futuna',
+          'Western Sahara',
+          'Yemen',
+          'Zambia',
+          'Zimbabwe',
+        ];
+
+        const widget = document.getElementById('addressWidget');
+        const streetEl = document.getElementById('us-autocomplete-pro-address-input');
+        const cityEl = document.getElementById('city');
+        const countyEl = document.getElementById('county');
+        const stateEl = document.getElementById('state');
+        const zipEl = document.getElementById('zip');
+        const menu = document.getElementById('addressMenu');
+        const hidden = document.getElementById('addressValue');
+        const verifiedBox = document.getElementById('addressVerified');
+        const verifiedValue = document.getElementById('addressVerifiedValue');
+        const verifiedStatus = document.getElementById('verifiedStatus');
+        const verifiedText = document.getElementById('verifiedText');
+
+        const inputs = { street: streetEl, city: cityEl, county: countyEl, state: stateEl, zip: zipEl };
+        // Address parts filled from a suggestion (everything except street)
+        const detailInputs = [cityEl, countyEl, stateEl, zipEl];
+        let suggestions = [];
+        let activeIndex = -1;
+        let menuOpen = false;
+        let debounceTimer = null;
+        let requestSeq = 0;
+        let countySeq = 0; // bumped on every county request and every user edit
+        let lastSentValue = null;
+
+        const countryEl = document.getElementById('country');
+        COUNTRIES.forEach((name) => countryEl.add(new Option(name, name)));
+        countryEl.value = US;
+
+        // Limits typing and pasting in all five fields
+        Object.values(inputs).forEach((el) => (el.maxLength = CONFIG.maxLength));
+
+        /* ---------- helpers ---------- */
+        function isUS() {
+          return countryEl.value === US;
+        }
+
+        // Fields the user must fill for the selected country (County is US-only)
+        function requiredFields() {
+          return isUS() ? FIELDS : FIELDS.filter((f) => f.key !== 'county');
+        }
+
+        // US: details are locked unless manualEntry, County shown.
+        // Other countries: no Smarty, so everything is typed by the user and County is disabled.
+        function applyCountryMode() {
+          const us = isUS();
+          [cityEl, stateEl, zipEl].forEach((el) => (el.disabled = us && !CONFIG.manualEntry));
+          countyEl.disabled = !us || !CONFIG.manualEntry;
+          countyEl.placeholder = us ? 'County' : 'County (US only)';
+          streetEl.setAttribute('aria-autocomplete', us ? 'list' : 'none');
+        }
+        applyCountryMode();
+
+        function getData() {
+          return {
+            street: streetEl.value,
+            city: cityEl.value,
+            county: countyEl.value,
+            state: stateEl.value,
+            zip: zipEl.value,
+            country: countryEl.value,
+          };
+        }
+
+        function setData(s) {
+          // maxlength only limits what the user types, so values set from code (API results) are trimmed here
+          for (const k in s) if (inputs[k]) inputs[k].value = String(s[k] ?? '').slice(0, CONFIG.maxLength);
+          syncValue();
+        }
+
+        // Only valid when every required part is filled.
+        function buildValue(s) {
+          const fields = requiredFields();
+          const filled = fields.filter((f) => s[f.key] && s[f.key].trim()).length;
+          if (filled !== fields.length) return { valid: false, value: '' };
+          const lines = fields.map((f) => `${f.placeholder}: ${s[f.key].trim()}`);
+          lines.push(`Country: ${s.country}`);
+          lines.push(`Address verified: ${verifiedValue.value}`); // ADDRESS_VERIFIED / ADDRESS_NOT_VERIFIED
+          return { valid: true, value: lines.join('\n') };
+        }
+
+        // Checked only when the fields were populated from a lookup suggestion.
+        // The checkbox is disabled, so only this function changes it.
+        function setVerified(isVerified) {
+          verifiedBox.checked = isVerified;
+          verifiedValue.value = isVerified ? 'ADDRESS_VERIFIED' : 'ADDRESS_NOT_VERIFIED';
+          syncValue(); // addressValue includes the verification status
+          verifiedStatus.classList.toggle('is-verified', isVerified);
+          verifiedText.textContent = isVerified ? 'Address is verified' : 'Address is not verified';
+        }
+
+        function syncValue() {
+          hidden.value = buildValue(getData()).value;
+          notifyJotform();
+        }
+
+        function getWidgetData() {
+          const s = getData();
+          return {
+            street: s.street.trim(),
+            city: s.city.trim(),
+            county: s.county.trim(),
+            state: s.state.trim(),
+            zipCode: s.zip.trim(),
+            country: s.country,
+            addressVerified: verifiedValue.value,
+          };
+        }
+
+        function isValid() {
+          return !CONFIG.required || buildValue(getData()).valid;
+        }
+
+        function notifyJotform() {
+          const value = JSON.stringify(getWidgetData());
+          if (value === lastSentValue) return;
+          lastSentValue = value;
+          JFCustomWidget.sendData({ value, valid: isValid() });
+        }
+
+        function formatSuggestion(sug) {
+          // The lookup API doesn't return a county today; read it if it ever does, else leave empty.
+          const {
+            street_line = '',
+            secondary = '',
+            entries = 0,
+            city = '',
+            county = '',
+            state = '',
+            zipcode = '',
+          } = sug;
+          const streetPart = street_line + (secondary ? ` ${secondary}` : '');
+          const hasMore = entries > 1;
+          const secText = hasMore ? `${secondary} (${entries} more entries)` : secondary;
+          const displayText = `${street_line}${secondary || hasMore ? ' ' : ''}${secText} ${city}, ${state} ${zipcode}`;
+          return { streetPart, city, county, state, zip: zipcode, displayText, entries };
+        }
+
+        function commonPrefixLength(a, b) {
+          for (let i = 0; i < a.length; i++) {
+            if (b[i] === undefined || a[i].toLowerCase() !== b[i].toLowerCase()) return i;
+          }
+          return a.length;
+        }
+
+        async function lookup(search, selected = '') {
+          const params = new URLSearchParams({ 'auth-id': CONFIG.htmlKey, search });
+          if (selected) params.set('selected', selected);
+          try {
+            const res = await fetch(`${CONFIG.lookupApiUrl}?${params}`);
+            if (!res.ok) {
+              console.warn('Smarty lookup failed:', res.status, await res.text());
+              return [];
+            }
+            const data = await res.json();
+            return (data && data.suggestions) || [];
+          } catch (err) {
+            console.warn('Smarty lookup error:', err);
+            return [];
+          }
+        }
+
+        // US Street API: returns an array of candidates; the county is in metadata.county_name.
+        async function lookupCounty({ street, city, state, zip }) {
+          const params = new URLSearchParams({
+            'auth-id': CONFIG.htmlKey,
+            street,
+            city,
+            state,
+            'zipcode': zip,
+          });
+          try {
+            const res = await fetch(`${CONFIG.streetApiUrl}?${params}`);
+            if (!res.ok) {
+              console.warn('Smarty street lookup failed:', res.status, await res.text());
+              return '';
+            }
+            const data = await res.json();
+            const candidate = Array.isArray(data) ? data[0] : null;
+            if (!candidate) console.warn('Smarty street lookup: no match for', street, city, state, zip);
+            return (candidate && candidate.metadata && candidate.metadata.county_name) || '';
+          } catch (err) {
+            console.warn('Smarty street lookup error:', err);
+            return '';
+          }
+        }
+
+        // Fill County from the current City/State/Zip/Street values.
+        async function populateCounty() {
+          const seq = ++countySeq;
+          const { street, city, state, zip } = getData();
+          const placeholder = countyEl.placeholder;
+          countyEl.placeholder = 'Looking up county…';
+          const county = await lookupCounty({ street: street.trim(), city, state, zip });
+          if (seq !== countySeq) return; // user edited a field or a newer lookup started
+          countyEl.placeholder = placeholder;
+          setData({ county });
+          setVerified(!!county); // verified = suggestion picked AND county found
+        }
+
+        function cancelCountyLookup() {
+          countySeq++;
+          countyEl.placeholder = isUS() ? 'County' : 'County (US only)';
+        }
+
+        /* ---------- menu rendering ---------- */
+        function openMenu(open) {
+          menuOpen = open;
+          menu.classList.toggle('open', open);
+          streetEl.setAttribute('aria-expanded', String(open));
+        }
+
+        function renderMenu() {
+          menu.innerHTML = '';
+          if (!menuOpen) return;
+
+          if (suggestions.length === 0) {
+            if (CONFIG.manualEntry) {
+              openMenu(false);
+              return;
+            }
+            const li = document.createElement('li');
+            li.className = 'ui-state-disabled';
+            const div = document.createElement('div');
+            div.textContent = 'Unable to verify the address.';
+            li.appendChild(div);
+            menu.appendChild(li);
+            return;
+          }
+
+          suggestions.forEach((sug, i) => {
+            const { displayText, entries } = formatSuggestion(sug);
+            const split = commonPrefixLength(displayText, streetEl.value);
+
+            const li = document.createElement('li');
+            if (i === activeIndex) li.className = 'ui-state-focus';
+            if (entries > 1) li.classList.add('has-entries');
+
+            const div = document.createElement('div');
+            div.id = `addr-opt-${i}`;
+            div.setAttribute('role', 'option');
+            div.setAttribute('aria-selected', String(i === activeIndex));
+            div.tabIndex = -1;
+
+            div.appendChild(document.createTextNode(displayText.slice(0, split)));
+            const b = document.createElement('b');
+            b.textContent = displayText.slice(split);
+            div.appendChild(b);
+
+            if (entries > 1) {
+              const caret = document.createElement('span');
+              caret.className = 'caret';
+              div.appendChild(caret);
+            }
+
+            // mousedown (not click) so it fires before the input's blur
+            div.addEventListener('mousedown', (e) => {
+              e.preventDefault();
+              selectSuggestion(sug);
+            });
+            div.addEventListener('mouseenter', () => setActive(i));
+
+            li.appendChild(div);
+            menu.appendChild(li);
+          });
+
+          if (activeIndex >= 0) {
+            streetEl.setAttribute('aria-activedescendant', `addr-opt-${activeIndex}`);
+            const el = menu.children[activeIndex];
+            if (el) el.scrollIntoView({ block: 'nearest' });
+          } else {
+            streetEl.removeAttribute('aria-activedescendant');
+          }
+        }
+
+        function setActive(i) {
+          activeIndex = i;
+          [...menu.children].forEach((li, idx) => {
+            li.classList.toggle('ui-state-focus', idx === i);
+            const opt = li.firstChild;
+            if (opt && opt.setAttribute) opt.setAttribute('aria-selected', String(idx === i));
+          });
+        }
+
+        async function fetchSuggestions(search, selected) {
+          const seq = ++requestSeq;
+          const results = await lookup(search, selected);
+          if (seq !== requestSeq) return; // a newer request superseded this one
+          activeIndex = -1;
+          suggestions = results;
+          openMenu(results.length > 0 || !CONFIG.manualEntry);
+          renderMenu();
+        }
+
+        /* ---------- selection ---------- */
+        function selectSuggestion(sug) {
+          const { streetPart, city, county, state, zip, displayText, entries } = formatSuggestion(sug);
+
+          if (entries > 1) {
+            // Multi-unit building: drill down into its secondary entries
+            setData({ street: streetPart + ' ', city, county, state, zip });
+            setVerified(false); // a specific unit hasn't been chosen yet
+            cancelCountyLookup();
+            const selected = displayText.replace(' more entries', '').replace(',', '').replace('\n', '');
+            fetchSuggestions(streetPart, selected);
+            streetEl.focus();
+          } else {
+            setData({ street: streetPart, city, county, state, zip });
+            setVerified(false); // ticked only once the county lookup succeeds
+            suggestions = [];
+            openMenu(false);
+            renderMenu();
+            populateCounty(); // 2nd call: US Street API -> county, then tick the checkbox
+          }
+          activeIndex = -1;
+          hideError();
+        }
+
+        /* ---------- events ---------- */
+        streetEl.addEventListener('input', () => {
+          const val = streetEl.value;
+          setVerified(false);
+          cancelCountyLookup();
+          // In locked mode, editing the street invalidates the previously selected city/county/state/zip
+          // (outside the US the user types every field, so nothing is cleared)
+          if (isUS() && ((val.length > 0 && !CONFIG.manualEntry) || val === '')) {
+            detailInputs.forEach((el) => (el.value = ''));
+          }
+          syncValue();
+          if (CONFIG.manualEntry || !isUS()) hideError();
+
+          clearTimeout(debounceTimer);
+          if (val.trim() && isUS()) {
+            // Smarty autocomplete is US-only
+            debounceTimer = setTimeout(() => fetchSuggestions(val), CONFIG.debounceMs);
+          } else {
+            requestSeq++;
+            suggestions = [];
+            openMenu(false);
+            renderMenu();
+          }
+        });
+
+        streetEl.addEventListener('keydown', (e) => {
+          if (!menuOpen || suggestions.length === 0) return;
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            setActive(Math.min(activeIndex + 1, suggestions.length - 1));
+            renderMenu();
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            setActive(Math.max(activeIndex - 1, 0));
+            renderMenu();
+          } else if (e.key === 'Enter') {
+            if (activeIndex >= 0) {
+              e.preventDefault();
+              selectSuggestion(suggestions[activeIndex]);
+            }
+          } else if (e.key === 'Escape') {
+            openMenu(false);
+          }
+        });
+
+        streetEl.addEventListener('blur', () => {
+          setTimeout(() => openMenu(false), 150);
+        });
+
+        detailInputs.forEach((el) =>
+          el.addEventListener('input', () => {
+            setVerified(false);
+            cancelCountyLookup();
+            syncValue();
+            hideError();
+          }),
+        );
+
+        // Changing country drops any verification and stops pending Smarty work.
+        // Outside the US there is no County and no autocomplete, so the address stays ADDRESS_NOT_VERIFIED.
+        countryEl.addEventListener('change', () => {
+          clearTimeout(debounceTimer);
+          requestSeq++; // ignore in-flight suggestion requests
+          cancelCountyLookup(); // ignore in-flight county requests
+          suggestions = [];
+          activeIndex = -1;
+          openMenu(false);
+          renderMenu();
+
+          if (!isUS()) {
+            countyEl.value = '';
+          } else if (!CONFIG.manualEntry) {
+            // Locked US fields may only hold lookup results, so drop what was typed for the other country
+            detailInputs.forEach((el) => (el.value = ''));
+          }
+          applyCountryMode();
+          setVerified(false);
+          hideError();
+        });
+
+        document.addEventListener('mousedown', (e) => {
+          if (!widget.contains(e.target)) openMenu(false);
+        });
+
+        /* ---------- validation / submit ---------- */
+        function showError() {
+          widget.classList.add('has-error');
+        }
+        function hideError() {
+          widget.classList.remove('has-error');
+        }
+
+        JFCustomWidget.subscribe('submit', () => {
+          const data = getWidgetData();
+          const payload = {};
+          Object.entries(DATA_ELEMENT_SETTINGS).forEach(([key, setting]) => {
+            const dataElement = JFCustomWidget.getWidgetSetting(setting);
+            if (dataElement) payload[dataElement] = data[key];
+          });
+
+          const valid = isValid();
+          if (valid) {
+            hideError();
+          } else {
+            showError();
+          }
+          JFCustomWidget.sendSubmit({ value: JSON.stringify(payload), valid });
+        });
+
+        // Public API for host pages
+        window.SmartyAddressWidget = {
+          getValue: () => ({
+            ...buildValue(getData()),
+            verified: verifiedBox.checked,
+            verificationStatus: verifiedValue.value,
+          }),
+          // Values set from code didn't come from the lookup, so they count as not verified
+          setValue: (s) => {
+            if (s.country && COUNTRIES.includes(s.country)) {
+              countryEl.value = s.country;
+              countryEl.dispatchEvent(new Event('change'));
+            }
+            if (!isUS()) s = { ...s, county: '' };
+            setData(s);
+            setVerified(false);
+          },
+        };
+      })();
+    </script>
+  </body>
 </html>
