@@ -256,8 +256,6 @@
       (function () {
         /* ================= CONFIG ================= */
         const CONFIG = {
-          // Smarty *embedded* key.
-          // Embedded keys only work from hostnames you've whitelisted in your Smarty account.
           // true  = City/County/State/Zip are editable & no "Unable to verify" message ("manualEntry")
           // false = City/County/State/Zip are locked and filled only from a selected suggestion
           // Only applies when Country is "United States". For any other country Smarty isn't used,
@@ -267,7 +265,7 @@
           debounceMs: 150,
           maxLength: 100, // max characters for Street, City, County, State and Zip Code
           lookupApiUrl: 'https://us-autocomplete.api.smarty.com/v2/lookup',
-          // Called after a suggestion is picked, to get the county (same htmlKey)
+          // Called after a suggestion is picked, to get the county (same apiKey)
           streetApiUrl: 'https://us-street.api.smarty.com/street-address',
         };
         /* ========================================== */
@@ -567,6 +565,9 @@
         let requestSeq = 0;
         let countySeq = 0; // bumped on every county request and every user edit
         let lastSentValue = null;
+        // Smarty *embedded* key, read from the Jotform "apiKey" widget setting once the widget is ready.
+        // Embedded keys only work from hostnames you've whitelisted in your Smarty account.
+        let apiKey = '';
 
         const countryEl = document.getElementById('country');
         COUNTRIES.forEach((name) => countryEl.add(new Option(name, name)));
@@ -689,7 +690,8 @@
         }
 
         async function lookup(search, selected = '') {
-          const params = new URLSearchParams({ 'auth-id': CONFIG.htmlKey, search });
+          if (!apiKey) return [];
+          const params = new URLSearchParams({ 'auth-id': apiKey, search });
           if (selected) params.set('selected', selected);
           try {
             const res = await fetch(`${CONFIG.lookupApiUrl}?${params}`);
@@ -707,8 +709,9 @@
 
         // US Street API: returns an array of candidates; the county is in metadata.county_name.
         async function lookupCounty({ street, city, state, zip }) {
+          if (!apiKey) return '';
           const params = new URLSearchParams({
-            'auth-id': CONFIG.htmlKey,
+            'auth-id': apiKey,
             street,
             city,
             state,
@@ -952,6 +955,10 @@
         function hideError() {
           widget.classList.remove('has-error');
         }
+
+        JFCustomWidget.subscribe('ready', () => {
+          apiKey = JFCustomWidget.getWidgetSetting('apiKey') || '';
+        });
 
         JFCustomWidget.subscribe('submit', () => {
           const data = getWidgetData();
