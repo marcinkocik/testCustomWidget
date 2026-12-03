@@ -265,7 +265,7 @@
           debounceMs: 150,
           maxLength: 100, // max characters for Street, City, County, State and Zip Code
           lookupApiUrl: 'https://us-autocomplete.api.smarty.com/v2/lookup',
-          // Called after a suggestion is picked, to get the county (same apiKey)
+          // Called after a suggestion is picked, to get the county
           streetApiUrl: 'https://us-street.api.smarty.com/street-address',
         };
         /* ========================================== */
@@ -565,9 +565,10 @@
         let requestSeq = 0;
         let countySeq = 0; // bumped on every county request and every user edit
         let lastSentValue = null;
-        // Smarty *embedded* key, read from the Jotform "apiKey" widget setting once the widget is ready.
+        // Smarty *embedded* keys, read from the Jotform widget settings once the widget is ready.
         // Embedded keys only work from hostnames you've whitelisted in your Smarty account.
-        let apiKey = '';
+        let apiKeyLookup = '';
+        let apiKeyStreet = '';
 
         const countryEl = document.getElementById('country');
         COUNTRIES.forEach((name) => countryEl.add(new Option(name, name)));
@@ -690,8 +691,8 @@
         }
 
         async function lookup(search, selected = '') {
-          if (!apiKey) return [];
-          const params = new URLSearchParams({ 'auth-id': apiKey, search });
+          if (!apiKeyLookup) return [];
+          const params = new URLSearchParams({ 'auth-id': apiKeyLookup, search });
           if (selected) params.set('selected', selected);
           try {
             const res = await fetch(`${CONFIG.lookupApiUrl}?${params}`);
@@ -709,9 +710,9 @@
 
         // US Street API: returns an array of candidates; the county is in metadata.county_name.
         async function lookupCounty({ street, city, state, zip }) {
-          if (!apiKey) return '';
+          if (!apiKeyStreet) return '';
           const params = new URLSearchParams({
-            'auth-id': apiKey,
+            'auth-id': apiKeyStreet,
             street,
             city,
             state,
@@ -957,7 +958,8 @@
         }
 
         JFCustomWidget.subscribe('ready', () => {
-          apiKey = JFCustomWidget.getWidgetSetting('apiKey') || '';
+          apiKeyLookup = JFCustomWidget.getWidgetSetting('ApiKeyLookup') || '';
+          apiKeyStreet = JFCustomWidget.getWidgetSetting('ApiKeyStreet') || '';
         });
 
         JFCustomWidget.subscribe('submit', () => {
