@@ -200,6 +200,33 @@
       .has-error .error-message {
         display: block;
       }
+
+      .submit-btn {
+        margin-top: 28px;
+        padding: 12px 32px;
+        font: inherit;
+        font-weight: 600;
+        color: #fff;
+        background: #18bd5b;
+        border: 0;
+        border-radius: var(--radius);
+        cursor: pointer;
+      }
+      .submit-btn:hover {
+        background: #16aa52;
+      }
+      pre.output {
+        margin-top: 20px;
+        padding: 12px;
+        background: #f7f7fb;
+        border: 1px dashed var(--border);
+        border-radius: var(--radius);
+        font-size: 13px;
+        white-space: pre-wrap;
+      }
+      pre.output:empty {
+        display: none;
+      }
     </style>
   </head>
   <body>
@@ -250,6 +277,9 @@
         <input type="hidden" name="address" id="addressValue" />
         <div class="error-message">This field is required.</div>
       </div>
+
+      <button type="submit" class="submit-btn">Submit</button>
+      <pre class="output" id="output" aria-live="polite"></pre>
     </form>
 
     <script>
@@ -265,10 +295,14 @@
           debounceMs: 150,
           maxLength: 100, // max characters for Street, City, County, State and Zip Code
           lookupApiUrl: 'https://us-autocomplete.api.smarty.com/v2/lookup',
-          // Called after a suggestion is picked, to get the county
+          // Called after a suggestion is picked, to get the county (same apiKey)
           streetApiUrl: 'https://us-street.api.smarty.com/street-address',
         };
         /* ========================================== */
+
+        // Jotform widget setting holding the Smarty *embedded* key used by both APIs.
+        // Embedded keys only work from hostnames you've whitelisted in your Smarty account.
+        const API_KEY_SETTING = 'apiKey';
 
         const FIELDS = [
           { key: 'street', placeholder: 'Street address' },
@@ -565,10 +599,6 @@
         let requestSeq = 0;
         let countySeq = 0; // bumped on every county request and every user edit
         let lastSentValue = null;
-        // Smarty *embedded* keys, read from the Jotform widget settings once the widget is ready.
-        // Embedded keys only work from hostnames you've whitelisted in your Smarty account.
-        let apiKeyLookup = '';
-        let apiKeyStreet = '';
 
         const countryEl = document.getElementById('country');
         COUNTRIES.forEach((name) => countryEl.add(new Option(name, name)));
@@ -691,8 +721,9 @@
         }
 
         async function lookup(search, selected = '') {
-          if (!apiKeyLookup) return [];
-          const params = new URLSearchParams({ 'auth-id': apiKeyLookup, search });
+          const apiKey = JFCustomWidget.getWidgetSetting(API_KEY_SETTING);
+          if (!apiKey) return [];
+          const params = new URLSearchParams({ 'auth-id': apiKey, search });
           if (selected) params.set('selected', selected);
           try {
             const res = await fetch(`${CONFIG.lookupApiUrl}?${params}`);
@@ -710,9 +741,10 @@
 
         // US Street API: returns an array of candidates; the county is in metadata.county_name.
         async function lookupCounty({ street, city, state, zip }) {
-          if (!apiKeyStreet) return '';
+          const apiKey = JFCustomWidget.getWidgetSetting(API_KEY_SETTING);
+          if (!apiKey) return '';
           const params = new URLSearchParams({
-            'auth-id': apiKeyStreet,
+            'auth-id': apiKey,
             street,
             city,
             state,
@@ -957,26 +989,37 @@
           widget.classList.remove('has-error');
         }
 
-        JFCustomWidget.subscribe('ready', () => {
-          apiKeyLookup = JFCustomWidget.getWidgetSetting('ApiKeyLookup') || '';
-          apiKeyStreet = JFCustomWidget.getWidgetSetting('ApiKeyStreet') || '';
-        });
-
-        JFCustomWidget.subscribe('submit', () => {
-          const data = getWidgetData();
-          const payload = {};
-          Object.entries(DATA_ELEMENT_SETTINGS).forEach(([key, setting]) => {
-            const dataElement = JFCustomWidget.getWidgetSetting(setting);
-            if (dataElement) payload[dataElement] = data[key];
-          });
-
+        function validate() {
           const valid = isValid();
           if (valid) {
             hideError();
           } else {
             showError();
           }
-          JFCustomWidget.sendSubmit({ value: JSON.stringify(payload), valid });
+          return valid;
+        }
+
+        // Every address part is its own property, named after its "...DataElement" widget setting.
+        // Parts without that setting are left out; the demo submit names them after the part instead.
+        function buildSubmitPayload(fallbackToPartName) {
+          const data = getWidgetData();
+          const payload = {};
+          Object.entries(DATA_ELEMENT_SETTINGS).forEach(([key, setting]) => {
+            const dataElement = JFCustomWidget.getWidgetSetting(setting) || (fallbackToPartName ? key : '');
+            if (dataElement) payload[dataElement] = data[key];
+          });
+          return payload;
+        }
+
+        JFCustomWidget.subscribe('submit', () => {
+          JFCustomWidget.sendSubmit({ value: JSON.stringify(buildSubmitPayload(false)), valid: validate() });
+        });
+
+        // Simulates the Jotform submit: shows the JSON instead of sending it
+        document.getElementById('demoForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const output = document.getElementById('output');
+          output.textContent = validate() ? JSON.stringify(buildSubmitPayload(true), null, 2) : '';
         });
 
         // Public API for host pages
