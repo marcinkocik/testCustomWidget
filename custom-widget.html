@@ -322,7 +322,8 @@
           addressVerified: 'addressVerifiedDataElement',
         };
 
-        // Optional widget settings with the ID of the Jotform field (e.g. 7 or input_7) that mirrors an address part
+        // Optional widget settings pointing at the Jotform field that mirrors an address part: the field name
+        // without its "q21_" prefix (e.g. APPLICANT_1_STREET) or the field ID (e.g. 21 or input_21)
         const FIELD_ID_SETTINGS = {
           street: 'streetFieldId',
           city: 'cityFieldId',
@@ -709,14 +710,36 @@
           storeToFields(data);
         }
 
-        // Writes each changed address part into the Jotform field set in its "...FieldId" widget setting
+        // Writes each changed address part into the Jotform field set in its "...FieldId" widget setting.
+        // The verification status is written as "true" / "false", the options of a radio field.
         function storeToFields(data) {
+          const fieldsById = [];
+          const fieldsByName = [];
           Object.entries(FIELD_ID_SETTINGS).forEach(([key, setting]) => {
             if (data[key] === lastStoredData[key]) return;
-            const fieldId = String(JFCustomWidget.getWidgetSetting(setting) || '').trim();
-            if (fieldId) JFCustomWidget.storeToField(/^\d+$/.test(fieldId) ? `input_${fieldId}` : fieldId, data[key]);
+            const field = String(JFCustomWidget.getWidgetSetting(setting) || '').trim();
+            if (!field) return;
+            const value = key === 'addressVerified' ? String(data[key] === 'ADDRESS_VERIFIED') : data[key];
+            const [, id] = field.match(/^(?:input_)?(\d+)$/) || [];
+            if (id) {
+              fieldsById.push({ id, value });
+            } else {
+              fieldsByName.push({ name: field, value });
+            }
           });
+          const parentOrigin = JFCustomWidget.getParentOrigin();
+          // Until Jotform reports its origin nothing can be posted, so the parts stay pending for the next change
+          if (fieldsByName.length && !parentOrigin) return;
           lastStoredData = data;
+          if (fieldsById.length) JFCustomWidget.setFieldsValueById(fieldsById);
+          if (fieldsByName.length) fillFieldsByName(fieldsByName, parentOrigin);
+        }
+
+        // JFCustomWidget fills fields by ID or label only, so this posts the "fields:fill" message it would send,
+        // asking Jotform to match the field name that follows the "q<ID>_" prefix
+        function fillFieldsByName(fields, parentOrigin) {
+          const message = { type: 'fields:fill', fields, qid: JFCustomWidget.questionID, identifier: 'name' };
+          window.parent.postMessage(JSON.stringify(message), parentOrigin);
         }
 
         function formatSuggestion(sug) {
