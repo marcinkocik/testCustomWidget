@@ -322,6 +322,17 @@
           addressVerified: 'addressVerifiedDataElement',
         };
 
+        // Optional widget settings with the ID of the Jotform field (e.g. 7 or input_7) that mirrors an address part
+        const FIELD_ID_SETTINGS = {
+          street: 'streetFieldId',
+          city: 'cityFieldId',
+          county: 'countyFieldId',
+          state: 'stateFieldId',
+          zipCode: 'zipCodeFieldId',
+          country: 'countryFieldId',
+          addressVerified: 'addressVerifiedFieldId',
+        };
+
         // Smarty lookups and County only apply to this country
         const US = 'United States';
         const COUNTRIES = [
@@ -599,6 +610,7 @@
         let requestSeq = 0;
         let countySeq = 0; // bumped on every county request and every user edit
         let lastSentValue = null;
+        let lastStoredData = {};
 
         const countryEl = document.getElementById('country');
         COUNTRIES.forEach((name) => countryEl.add(new Option(name, name)));
@@ -689,10 +701,22 @@
         }
 
         function notifyJotform() {
-          const value = JSON.stringify(getWidgetData());
+          const data = getWidgetData();
+          const value = JSON.stringify(data);
           if (value === lastSentValue) return;
           lastSentValue = value;
           JFCustomWidget.sendData({ value, valid: isValid() });
+          storeToFields(data);
+        }
+
+        // Writes each changed address part into the Jotform field set in its "...FieldId" widget setting
+        function storeToFields(data) {
+          Object.entries(FIELD_ID_SETTINGS).forEach(([key, setting]) => {
+            if (data[key] === lastStoredData[key]) return;
+            const fieldId = String(JFCustomWidget.getWidgetSetting(setting) || '').trim();
+            if (fieldId) JFCustomWidget.storeToField(/^\d+$/.test(fieldId) ? `input_${fieldId}` : fieldId, data[key]);
+          });
+          lastStoredData = data;
         }
 
         function formatSuggestion(sug) {
