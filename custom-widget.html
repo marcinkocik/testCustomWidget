@@ -334,6 +334,12 @@
           addressVerified: 'addressVerifiedFieldId',
         };
 
+        // Radio options (value or label) selected in the field set in addressVerifiedFieldId
+        const VERIFIED_RADIO_OPTIONS = {
+          ADDRESS_VERIFIED: 'Address Verified',
+          ADDRESS_NOT_VERIFIED: 'Address Not Verified',
+        };
+
         // Smarty lookups and County only apply to this country
         const US = 'United States';
         const COUNTRIES = [
@@ -711,35 +717,48 @@
         }
 
         // Writes each changed address part into the Jotform field set in its "...FieldId" widget setting.
-        // The verification status is written as "true" / "false", the options of a radio field.
+        // The verification status selects the matching option of a radio field.
         function storeToFields(data) {
-          const fieldsById = [];
-          const fieldsByName = [];
+          const cleared = [];
+          const changed = [];
           Object.entries(FIELD_ID_SETTINGS).forEach(([key, setting]) => {
             if (data[key] === lastStoredData[key]) return;
             const field = String(JFCustomWidget.getWidgetSetting(setting) || '').trim();
             if (!field) return;
-            const value = key === 'addressVerified' ? String(data[key] === 'ADDRESS_VERIFIED') : data[key];
             const [, id] = field.match(/^(?:input_)?(\d+)$/) || [];
-            if (id) {
-              fieldsById.push({ id, value });
-            } else {
-              fieldsByName.push({ name: field, value });
+            const target = id ? { id } : { name: field };
+            if (key !== 'addressVerified') {
+              changed.push({ ...target, value: data[key] });
+              return;
             }
+            // Jotform keeps the current option when the new one is not in the radio, so "Address Verified" is
+            // cleared first and can never stay selected for an address that is no longer verified
+            if (data[key] !== 'ADDRESS_VERIFIED') cleared.push({ ...target, value: '' });
+            changed.push({ ...target, value: VERIFIED_RADIO_OPTIONS[data[key]] });
           });
           const parentOrigin = JFCustomWidget.getParentOrigin();
           // Until Jotform reports its origin nothing can be posted, so the parts stay pending for the next change
-          if (fieldsByName.length && !parentOrigin) return;
+          if (changed.some(({ name }) => name) && !parentOrigin) return;
           lastStoredData = data;
-          if (fieldsById.length) JFCustomWidget.setFieldsValueById(fieldsById);
-          if (fieldsByName.length) fillFieldsByName(fieldsByName, parentOrigin);
+          fillFields(cleared, parentOrigin);
+          fillFields(changed, parentOrigin);
         }
 
-        // JFCustomWidget fills fields by ID or label only, so this posts the "fields:fill" message it would send,
-        // asking Jotform to match the field name that follows the "q<ID>_" prefix
-        function fillFieldsByName(fields, parentOrigin) {
-          const message = { type: 'fields:fill', fields, qid: JFCustomWidget.questionID, identifier: 'name' };
-          window.parent.postMessage(JSON.stringify(message), parentOrigin);
+        // JFCustomWidget fills fields by ID or label only, so for names this posts the "fields:fill" message it
+        // would send, asking Jotform to match the field name that follows the "q<ID>_" prefix
+        function fillFields(fields, parentOrigin) {
+          const fieldsById = fields.filter(({ id }) => id);
+          const fieldsByName = fields.filter(({ name }) => name);
+          if (fieldsById.length) JFCustomWidget.setFieldsValueById(fieldsById);
+          if (fieldsByName.length) {
+            const message = {
+              type: 'fields:fill',
+              fields: fieldsByName,
+              qid: JFCustomWidget.questionID,
+              identifier: 'name',
+            };
+            window.parent.postMessage(JSON.stringify(message), parentOrigin);
+          }
         }
 
         function formatSuggestion(sug) {
