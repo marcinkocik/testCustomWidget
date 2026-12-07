@@ -210,6 +210,7 @@
       (function () {
         const CONFIG = {
           debounceMs: 150,
+          minSearchLength: 2,
           menuCloseDelayMs: 150,
           maxLength: 100,
           lookupApiUrl: 'https://us-autocomplete.api.smarty.com/v2/lookup',
@@ -558,9 +559,10 @@
           notifyJotform();
         }
 
-        function invalidateVerification() {
+        function onAddressChanged() {
           countyRequestId++;
           countyEl.placeholder = countyPlaceholder();
+          widget.classList.remove('has-error');
           setVerified(false);
         }
 
@@ -691,12 +693,11 @@
         function createMenuItem(suggestion, index) {
           const { displayText, hasMoreEntries } = formatSuggestion(suggestion);
           const typedLength = commonPrefixLength(displayText, streetEl.value);
-          const isActive = index === activeIndex;
 
           const option = document.createElement('div');
           option.id = `addr-opt-${index}`;
           option.setAttribute('role', 'option');
-          option.setAttribute('aria-selected', String(isActive));
+          option.setAttribute('aria-selected', 'false');
           option.tabIndex = -1;
 
           const untypedText = document.createElement('b');
@@ -716,21 +717,17 @@
           option.addEventListener('mouseenter', () => setActive(index));
 
           const item = document.createElement('li');
-          item.classList.toggle('ui-state-focus', isActive);
           item.classList.toggle('has-entries', hasMoreEntries);
           item.append(option);
           return item;
         }
 
-        function renderMenu() {
+        function showSuggestions(results) {
+          suggestions = results;
+          activeIndex = -1;
+          streetEl.removeAttribute('aria-activedescendant');
           menu.replaceChildren(...suggestions.map(createMenuItem));
-          const activeItem = menu.children[activeIndex];
-          if (activeItem) {
-            streetEl.setAttribute('aria-activedescendant', activeItem.firstElementChild.id);
-            activeItem.scrollIntoView({ block: 'nearest' });
-          } else {
-            streetEl.removeAttribute('aria-activedescendant');
-          }
+          setMenuOpen(suggestions.length > 0);
         }
 
         function setActive(index) {
@@ -740,31 +737,24 @@
             item.classList.toggle('ui-state-focus', isActive);
             item.firstElementChild.setAttribute('aria-selected', String(isActive));
           });
+          streetEl.setAttribute('aria-activedescendant', menu.children[index].firstElementChild.id);
         }
 
         function resetSuggestions() {
           clearTimeout(debounceTimer);
           suggestionRequestId++;
-          suggestions = [];
-          activeIndex = -1;
-          setMenuOpen(false);
-          renderMenu();
+          showSuggestions([]);
         }
 
         async function fetchSuggestions(search, selected) {
           const requestId = ++suggestionRequestId;
           const results = await lookupSuggestions(search, selected);
-          if (requestId !== suggestionRequestId) return;
-          suggestions = results;
-          activeIndex = -1;
-          setMenuOpen(results.length > 0);
-          renderMenu();
+          if (requestId === suggestionRequestId) showSuggestions(results);
         }
 
         function selectSuggestion(suggestion) {
           const { street, city, state, zipCode, hasMoreEntries, drillDownSelection } = formatSuggestion(suggestion);
-          invalidateVerification();
-          hideError();
+          onAddressChanged();
 
           if (hasMoreEntries) {
             setData({ street: `${street} `, city, county: '', state, zipCode });
@@ -777,10 +767,6 @@
           setData({ street, city, county: '', state, zipCode });
           resetSuggestions();
           populateCounty();
-        }
-
-        function hideError() {
-          widget.classList.remove('has-error');
         }
 
         function validate() {
@@ -801,10 +787,9 @@
         streetEl.addEventListener('input', () => {
           const typedStreet = streetEl.value;
           if (isUS() && typedStreet === '') detailInputs.forEach((input) => (input.value = ''));
-          invalidateVerification();
-          hideError();
+          onAddressChanged();
 
-          if (typedStreet.trim() && isUS()) {
+          if (typedStreet.trim().length >= CONFIG.minSearchLength && isUS()) {
             clearTimeout(debounceTimer);
             debounceTimer = setTimeout(() => fetchSuggestions(typedStreet), CONFIG.debounceMs);
           } else {
@@ -817,8 +802,8 @@
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault();
             const step = event.key === 'ArrowDown' ? 1 : -1;
-            activeIndex = Math.min(Math.max(activeIndex + step, 0), suggestions.length - 1);
-            renderMenu();
+            setActive(Math.min(Math.max(activeIndex + step, 0), suggestions.length - 1));
+            menu.children[activeIndex].scrollIntoView({ block: 'nearest' });
           } else if (event.key === 'Enter' && activeIndex >= 0) {
             event.preventDefault();
             selectSuggestion(suggestions[activeIndex]);
@@ -831,19 +816,13 @@
           setTimeout(() => setMenuOpen(false), CONFIG.menuCloseDelayMs);
         });
 
-        detailInputs.forEach((input) =>
-          input.addEventListener('input', () => {
-            invalidateVerification();
-            hideError();
-          }),
-        );
+        detailInputs.forEach((input) => input.addEventListener('input', onAddressChanged));
 
         countryEl.addEventListener('change', () => {
           resetSuggestions();
           if (!isUS()) countyEl.value = '';
           applyCountryMode();
-          invalidateVerification();
-          hideError();
+          onAddressChanged();
         });
 
         document.addEventListener('mousedown', (event) => {
