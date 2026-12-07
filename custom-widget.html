@@ -41,20 +41,6 @@
         padding: 40px 48px;
         box-shadow: 0 4px 4px rgba(87, 100, 126, 0.21);
       }
-      h1 {
-        font-size: 24px;
-        margin: 0 0 24px;
-      }
-      .form-label {
-        display: block;
-        font-size: 15px;
-        font-weight: 500;
-        margin-bottom: 8px;
-      }
-      .form-label .required {
-        color: var(--error);
-        margin-left: 2px;
-      }
 
       .us-autocomplete-widget {
         position: relative;
@@ -180,43 +166,10 @@
       .has-error .error-message {
         display: block;
       }
-
-      .submit-btn {
-        margin-top: 28px;
-        padding: 12px 32px;
-        font: inherit;
-        font-weight: 600;
-        color: #fff;
-        background: #18bd5b;
-        border: 0;
-        border-radius: var(--radius);
-        cursor: pointer;
-      }
-      .submit-btn:hover {
-        background: #16aa52;
-      }
-      pre.output {
-        margin-top: 20px;
-        padding: 12px;
-        background: #f7f7fb;
-        border: 1px dashed var(--border);
-        border-radius: var(--radius);
-        font-size: 13px;
-        white-space: pre-wrap;
-      }
-      pre.output:empty {
-        display: none;
-      }
     </style>
   </head>
   <body>
-    <form class="form-card" id="demoForm" novalidate>
-      <h1>Smarty widget test</h1>
-
-      <label class="form-label" for="us-autocomplete-pro-address-input">
-        Smarty component<span class="required">*</span>
-      </label>
-
+    <div class="form-card">
       <div class="us-autocomplete-widget" id="addressWidget">
         <div class="us-autocomplete-pro-input-container">
           <input
@@ -251,10 +204,7 @@
         </label>
         <div class="error-message">This field is required.</div>
       </div>
-
-      <button type="submit" class="submit-btn">Submit</button>
-      <pre class="output" id="output" aria-live="polite"></pre>
-    </form>
+    </div>
 
     <script>
       (function () {
@@ -273,13 +223,6 @@
         const VERIFICATION_LABELS = {
           [VERIFIED]: 'Address is verified',
           [NOT_VERIFIED]: 'Address is not verified',
-        };
-        const PART_LABELS = {
-          street: 'Street address',
-          city: 'City',
-          county: 'County',
-          state: 'State',
-          zipCode: 'Zip Code',
         };
         const US = 'United States';
         const COUNTRIES = [
@@ -595,23 +538,17 @@
 
         function setData(values) {
           Object.entries(values).forEach(([part, value]) => {
-            if (inputs[part]) inputs[part].value = String(value ?? '').slice(0, CONFIG.maxLength);
+            inputs[part].value = String(value ?? '').slice(0, CONFIG.maxLength);
           });
           notifyJotform();
         }
 
         function requiredParts() {
-          return Object.keys(PART_LABELS).filter((part) => part !== 'county' || isUS());
+          return Object.keys(inputs).filter((part) => part !== 'county' || isUS());
         }
 
         function isComplete(data) {
           return requiredParts().every((part) => data[part]);
-        }
-
-        function buildCombinedValue(data) {
-          if (!isComplete(data)) return '';
-          const lines = requiredParts().map((part) => `${PART_LABELS[part]}: ${data[part]}`);
-          return [...lines, `Country: ${data.country}`, `Address verified: ${data.addressVerified}`].join('\n');
         }
 
         function setVerified(isVerified) {
@@ -852,11 +789,10 @@
           return valid;
         }
 
-        function buildSubmitPayload(fallbackToPartName) {
+        function buildSubmitPayload() {
           const payload = {};
           Object.entries(getData()).forEach(([part, value]) => {
-            const dataElement =
-              readSetting(`${part}${DATA_ELEMENT_SETTING_SUFFIX}`) || (fallbackToPartName ? part : '');
+            const dataElement = readSetting(`${part}${DATA_ELEMENT_SETTING_SUFFIX}`);
             if (dataElement) payload[dataElement] = value;
           });
           return payload;
@@ -915,34 +851,8 @@
         });
 
         JFCustomWidget.subscribe('submit', () => {
-          JFCustomWidget.sendSubmit({ value: JSON.stringify(buildSubmitPayload(false)), valid: validate() });
+          JFCustomWidget.sendSubmit({ value: JSON.stringify(buildSubmitPayload()), valid: validate() });
         });
-
-        document.getElementById('demoForm').addEventListener('submit', (event) => {
-          event.preventDefault();
-          const output = document.getElementById('output');
-          output.textContent = validate() ? JSON.stringify(buildSubmitPayload(true), null, 2) : '';
-        });
-
-        window.SmartyAddressWidget = {
-          getValue: () => {
-            const data = getData();
-            return {
-              valid: isComplete(data),
-              value: buildCombinedValue(data),
-              verified: data.addressVerified === VERIFIED,
-              verificationStatus: data.addressVerified,
-            };
-          },
-          setValue: (address) => {
-            if (COUNTRIES.includes(address.country)) {
-              countryEl.value = address.country;
-              countryEl.dispatchEvent(new Event('change'));
-            }
-            invalidateVerification();
-            setData(isUS() ? address : { ...address, county: '' });
-          },
-        };
       })();
     </script>
   </body>
