@@ -266,11 +266,11 @@
             </div>
           </div>
         </div>
-        <!-- Read-only: set by the widget when an address is picked from the lookup -->
+        <!-- Read-only: set by the widget when an address is picked from the lookup
         <label class="verified-status" id="verifiedStatus">
           <input type="checkbox" id="addressVerified" disabled />
           <span id="verifiedText" aria-live="polite">Address is not verified</span>
-        </label>
+        </label> -->
         <!-- Submitted verification status (disabled checkboxes aren't submitted, so it lives here) -->
         <input type="hidden" name="addressVerified" id="addressVerifiedValue" value="ADDRESS_NOT_VERIFIED" />
         <!-- Combined value in the same format Jotform stores -->
@@ -337,7 +337,7 @@
         // Radio options (value or label) selected in the field set in addressVerifiedFieldId
         const VERIFIED_RADIO_OPTIONS = {
           ADDRESS_VERIFIED: 'Address is verified',
-          ADDRESS_NOT_VERIFIED: 'Address isnot verified',
+          ADDRESS_NOT_VERIFIED: 'Address is not verified',
         };
 
         // Smarty lookups and County only apply to this country
@@ -731,7 +731,7 @@
               changed.push({ ...target, value: data[key] });
               return;
             }
-            // Jotform keeps the current option when the new one is not in the radio, so "Address Verified" is
+            // Jotform keeps the current option when the new one is not in the radio, so "Address is verified" is
             // cleared first and can never stay selected for an address that is no longer verified
             if (data[key] !== 'ADDRESS_VERIFIED') cleared.push({ ...target, value: '' });
             changed.push({ ...target, value: VERIFIED_RADIO_OPTIONS[data[key]] });
