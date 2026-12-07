@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Smarty Address Autocomplete</title>
-    <script src="//js.jotform.com/JotFormCustomWidget.min.js"></script>
+    <script src="https://js.jotform.com/JotFormCustomWidget.min.js"></script>
     <style>
       :root {
         --border: #b8bdc9;
@@ -56,7 +56,6 @@
         margin-left: 2px;
       }
 
-      /* ---- Widget ---- */
       .us-autocomplete-widget {
         position: relative;
         width: 100%;
@@ -100,7 +99,7 @@
       .us-autocomplete-pro-input-container {
         position: relative;
       }
-      .disabled-inputs {
+      .address-details {
         display: flex;
         flex-direction: column;
         gap: 12px;
@@ -151,10 +150,6 @@
       }
       .us-autocomplete-pro-menu li.ui-state-focus > div {
         background: var(--hover-bg);
-      }
-      .us-autocomplete-pro-menu li.ui-state-disabled > div {
-        color: var(--muted);
-        cursor: default;
       }
       .us-autocomplete-pro-menu b {
         font-weight: 600;
@@ -236,7 +231,7 @@
           />
           <ul class="us-autocomplete-pro-menu" id="addressMenu" role="listbox"></ul>
 
-          <div class="disabled-inputs">
+          <div class="address-details">
             <div class="city-and-county">
               <input type="text" id="city" placeholder="City" aria-label="City" />
               <input type="text" id="county" placeholder="County" aria-label="County" />
@@ -246,7 +241,6 @@
               <input type="text" id="zip" placeholder="Zip Code" aria-label="Zip Code" />
             </div>
             <div class="country-row">
-              <!-- Options are filled from COUNTRIES in the script -->
               <select id="country" name="country" aria-label="Country"></select>
             </div>
           </div>
@@ -255,10 +249,6 @@
           <input type="checkbox" id="addressVerified" disabled />
           <span id="verifiedText" aria-live="polite">Address is not verified</span>
         </label>
-        <!-- Submitted verification status (disabled checkboxes aren't submitted, so it lives here) -->
-        <input type="hidden" name="addressVerified" id="addressVerifiedValue" value="ADDRESS_NOT_VERIFIED" />
-        <!-- Combined value in the same format Jotform stores -->
-        <input type="hidden" name="address" id="addressValue" />
         <div class="error-message">This field is required.</div>
       </div>
 
@@ -268,63 +258,29 @@
 
     <script>
       (function () {
-        /* ================= CONFIG ================= */
         const CONFIG = {
-          // true  = City/County/State/Zip are editable & no "Unable to verify" message ("manualEntry")
-          // false = City/County/State/Zip are locked and filled only from a selected suggestion
-          // Only applies when Country is "United States". For any other country Smarty isn't used,
-          // so City/State/Zip are always editable and County is disabled, whatever this is set to.
-          manualEntry: true,
-          required: true,
           debounceMs: 150,
-          maxLength: 100, // max characters for Street, City, County, State and Zip Code
+          menuCloseDelayMs: 150,
+          maxLength: 100,
           lookupApiUrl: 'https://us-autocomplete.api.smarty.com/v2/lookup',
-          // Called after a suggestion is picked, to get the county (same apiKey)
           streetApiUrl: 'https://us-street.api.smarty.com/street-address',
         };
-        /* ========================================== */
-
-        // Jotform widget setting holding the Smarty *embedded* key used by both APIs.
-        // Embedded keys only work from hostnames you've whitelisted in your Smarty account.
         const API_KEY_SETTING = 'apiKey';
-
-        const FIELDS = [
-          { key: 'street', placeholder: 'Street address' },
-          { key: 'city', placeholder: 'City' },
-          { key: 'county', placeholder: 'County' },
-          { key: 'state', placeholder: 'State' },
-          { key: 'zip', placeholder: 'Zip Code' },
-        ];
-
-        const DATA_ELEMENT_SETTINGS = {
-          street: 'streetDataElement',
-          city: 'cityDataElement',
-          county: 'countyDataElement',
-          state: 'stateDataElement',
-          zipCode: 'zipCodeDataElement',
-          country: 'countryDataElement',
-          addressVerified: 'addressVerifiedDataElement',
+        const DATA_ELEMENT_SETTING_SUFFIX = 'DataElement';
+        const FIELD_ID_SETTING_SUFFIX = 'FieldId';
+        const VERIFIED = 'ADDRESS_VERIFIED';
+        const NOT_VERIFIED = 'ADDRESS_NOT_VERIFIED';
+        const VERIFICATION_LABELS = {
+          [VERIFIED]: 'Address is verified',
+          [NOT_VERIFIED]: 'Address is not verified',
         };
-
-        // Optional widget settings pointing at the Jotform field that mirrors an address part: the field name
-        // without its "q21_" prefix (e.g. APPLICANT_1_STREET) or the field ID (e.g. 21 or input_21)
-        const FIELD_ID_SETTINGS = {
-          street: 'streetFieldId',
-          city: 'cityFieldId',
-          county: 'countyFieldId',
-          state: 'stateFieldId',
-          zipCode: 'zipCodeFieldId',
-          country: 'countryFieldId',
-          addressVerified: 'addressVerifiedFieldId',
+        const PART_LABELS = {
+          street: 'Street address',
+          city: 'City',
+          county: 'County',
+          state: 'State',
+          zipCode: 'Zip Code',
         };
-
-        // Radio options (value or label) selected in the field set in addressVerifiedFieldId
-        const VERIFIED_RADIO_OPTIONS = {
-          ADDRESS_VERIFIED: 'Address is verified',
-          ADDRESS_NOT_VERIFIED: 'Address is not verified',
-        };
-
-        // Smarty lookups and County only apply to this country
         const US = 'United States';
         const COUNTRIES = [
           'Afghanistan',
@@ -584,152 +540,130 @@
         const countyEl = document.getElementById('county');
         const stateEl = document.getElementById('state');
         const zipEl = document.getElementById('zip');
+        const countryEl = document.getElementById('country');
         const menu = document.getElementById('addressMenu');
-        const hidden = document.getElementById('addressValue');
         const verifiedBox = document.getElementById('addressVerified');
-        const verifiedValue = document.getElementById('addressVerifiedValue');
-        const verifiedStatus = document.getElementById('verifiedStatus');
         const verifiedText = document.getElementById('verifiedText');
 
-        const inputs = { street: streetEl, city: cityEl, county: countyEl, state: stateEl, zip: zipEl };
-        // Address parts filled from a suggestion (everything except street)
+        const inputs = { street: streetEl, city: cityEl, county: countyEl, state: stateEl, zipCode: zipEl };
         const detailInputs = [cityEl, countyEl, stateEl, zipEl];
+
         let suggestions = [];
         let activeIndex = -1;
         let menuOpen = false;
         let debounceTimer = null;
-        let requestSeq = 0;
-        let countySeq = 0; // bumped on every county request and every user edit
+        let suggestionRequestId = 0;
+        let countyRequestId = 0;
+        let verificationStatus = NOT_VERIFIED;
         let lastSentValue = null;
         let lastStoredData = {};
 
-        const countryEl = document.getElementById('country');
         COUNTRIES.forEach((name) => countryEl.add(new Option(name, name)));
         countryEl.value = US;
+        Object.values(inputs).forEach((input) => (input.maxLength = CONFIG.maxLength));
+        applyCountryMode();
 
-        // Limits typing and pasting in all five fields
-        Object.values(inputs).forEach((el) => (el.maxLength = CONFIG.maxLength));
-
-        /* ---------- helpers ---------- */
         function isUS() {
           return countryEl.value === US;
         }
 
-        // Fields the user must fill for the selected country (County is US-only)
-        function requiredFields() {
-          return isUS() ? FIELDS : FIELDS.filter((f) => f.key !== 'county');
+        function countyPlaceholder() {
+          return isUS() ? 'County' : 'County (US only)';
         }
 
-        // US: details are locked unless manualEntry, County shown.
-        // Other countries: no Smarty, so everything is typed by the user and County is disabled.
         function applyCountryMode() {
-          const us = isUS();
-          [cityEl, stateEl, zipEl].forEach((el) => (el.disabled = us && !CONFIG.manualEntry));
-          countyEl.disabled = !us || !CONFIG.manualEntry;
-          countyEl.placeholder = us ? 'County' : 'County (US only)';
-          streetEl.setAttribute('aria-autocomplete', us ? 'list' : 'none');
+          countyEl.disabled = !isUS();
+          countyEl.placeholder = countyPlaceholder();
+          streetEl.setAttribute('aria-autocomplete', isUS() ? 'list' : 'none');
         }
-        applyCountryMode();
+
+        function readSetting(name) {
+          return String(JFCustomWidget.getWidgetSetting(name) || '').trim();
+        }
 
         function getData() {
           return {
-            street: streetEl.value,
-            city: cityEl.value,
-            county: countyEl.value,
-            state: stateEl.value,
-            zip: zipEl.value,
+            street: streetEl.value.trim(),
+            city: cityEl.value.trim(),
+            county: countyEl.value.trim(),
+            state: stateEl.value.trim(),
+            zipCode: zipEl.value.trim(),
             country: countryEl.value,
+            addressVerified: verificationStatus,
           };
         }
 
-        function setData(s) {
-          // maxlength only limits what the user types, so values set from code (API results) are trimmed here
-          for (const k in s) if (inputs[k]) inputs[k].value = String(s[k] ?? '').slice(0, CONFIG.maxLength);
-          syncValue();
-        }
-
-        // Only valid when every required part is filled.
-        function buildValue(s) {
-          const fields = requiredFields();
-          const filled = fields.filter((f) => s[f.key] && s[f.key].trim()).length;
-          if (filled !== fields.length) return { valid: false, value: '' };
-          const lines = fields.map((f) => `${f.placeholder}: ${s[f.key].trim()}`);
-          lines.push(`Country: ${s.country}`);
-          lines.push(`Address verified: ${verifiedValue.value}`); // ADDRESS_VERIFIED / ADDRESS_NOT_VERIFIED
-          return { valid: true, value: lines.join('\n') };
-        }
-
-        // Checked only when the fields were populated from a lookup suggestion.
-        // The checkbox is disabled, so only this function changes it.
-        function setVerified(isVerified) {
-          verifiedBox.checked = isVerified;
-          verifiedValue.value = isVerified ? 'ADDRESS_VERIFIED' : 'ADDRESS_NOT_VERIFIED';
-          syncValue(); // addressValue includes the verification status
-          verifiedStatus.classList.toggle('is-verified', isVerified);
-          verifiedText.textContent = isVerified ? 'Address is verified' : 'Address is not verified';
-        }
-
-        function syncValue() {
-          hidden.value = buildValue(getData()).value;
+        function setData(values) {
+          Object.entries(values).forEach(([part, value]) => {
+            if (inputs[part]) inputs[part].value = String(value ?? '').slice(0, CONFIG.maxLength);
+          });
           notifyJotform();
         }
 
-        function getWidgetData() {
-          const s = getData();
-          return {
-            street: s.street.trim(),
-            city: s.city.trim(),
-            county: s.county.trim(),
-            state: s.state.trim(),
-            zipCode: s.zip.trim(),
-            country: s.country,
-            addressVerified: verifiedValue.value,
-          };
+        function requiredParts() {
+          return Object.keys(PART_LABELS).filter((part) => part !== 'county' || isUS());
         }
 
-        function isValid() {
-          return !CONFIG.required || buildValue(getData()).valid;
+        function isComplete(data) {
+          return requiredParts().every((part) => data[part]);
+        }
+
+        function buildCombinedValue(data) {
+          if (!isComplete(data)) return '';
+          const lines = requiredParts().map((part) => `${PART_LABELS[part]}: ${data[part]}`);
+          return [...lines, `Country: ${data.country}`, `Address verified: ${data.addressVerified}`].join('\n');
+        }
+
+        function setVerified(isVerified) {
+          verificationStatus = isVerified ? VERIFIED : NOT_VERIFIED;
+          verifiedBox.checked = isVerified;
+          verifiedText.textContent = VERIFICATION_LABELS[verificationStatus];
+          notifyJotform();
+        }
+
+        function invalidateVerification() {
+          countyRequestId++;
+          countyEl.placeholder = countyPlaceholder();
+          setVerified(false);
         }
 
         function notifyJotform() {
-          const data = getWidgetData();
+          const data = getData();
           const value = JSON.stringify(data);
           if (value === lastSentValue) return;
           lastSentValue = value;
-          JFCustomWidget.sendData({ value, valid: isValid() });
+          JFCustomWidget.sendData({ value, valid: isComplete(data) });
           storeToFields(data);
         }
 
-        // Writes each changed address part into the Jotform field set in its "...FieldId" widget setting.
-        // The verification status selects the matching option of a radio field.
-        function storeToFields(data) {
-          const cleared = [];
-          const changed = [];
-          Object.entries(FIELD_ID_SETTINGS).forEach(([key, setting]) => {
-            if (data[key] === lastStoredData[key]) return;
-            const field = String(JFCustomWidget.getWidgetSetting(setting) || '').trim();
-            if (!field) return;
-            const [, id] = field.match(/^(?:input_)?(\d+)$/) || [];
-            const target = id ? { id } : { name: field };
-            if (key !== 'addressVerified') {
-              changed.push({ ...target, value: data[key] });
-              return;
-            }
-            // Jotform keeps the current option when the new one is not in the radio, so "Address is verified" is
-            // cleared first and can never stay selected for an address that is no longer verified
-            if (data[key] !== 'ADDRESS_VERIFIED') cleared.push({ ...target, value: '' });
-            changed.push({ ...target, value: VERIFIED_RADIO_OPTIONS[data[key]] });
-          });
-          const parentOrigin = JFCustomWidget.getParentOrigin();
-          // Until Jotform reports its origin nothing can be posted, so the parts stay pending for the next change
-          if (changed.some(({ name }) => name) && !parentOrigin) return;
-          lastStoredData = data;
-          fillFields(cleared, parentOrigin);
-          fillFields(changed, parentOrigin);
+        function toFieldTarget(fieldSetting) {
+          const [, id] = fieldSetting.match(/^(?:input_)?(\d+)$/) || [];
+          return id ? { id } : { name: fieldSetting };
         }
 
-        // JFCustomWidget fills fields by ID or label only, so for names this posts the "fields:fill" message it
-        // would send, asking Jotform to match the field name that follows the "q<ID>_" prefix
+        function storeToFields(data) {
+          const radioResets = [];
+          const updates = [];
+          Object.entries(data).forEach(([part, value]) => {
+            if (value === lastStoredData[part]) return;
+            const fieldSetting = readSetting(`${part}${FIELD_ID_SETTING_SUFFIX}`);
+            if (!fieldSetting) return;
+            const target = toFieldTarget(fieldSetting);
+            if (part !== 'addressVerified') {
+              updates.push({ ...target, value });
+              return;
+            }
+            if (value !== VERIFIED) radioResets.push({ ...target, value: '' });
+            updates.push({ ...target, value: VERIFICATION_LABELS[value] });
+          });
+          const parentOrigin = JFCustomWidget.getParentOrigin();
+          const needsParentOrigin = updates.some(({ name }) => name);
+          if (needsParentOrigin && !parentOrigin) return;
+          lastStoredData = data;
+          fillFields(radioResets, parentOrigin);
+          fillFields(updates, parentOrigin);
+        }
+
         function fillFields(fields, parentOrigin) {
           const fieldsById = fields.filter(({ id }) => id);
           const fieldsByName = fields.filter(({ name }) => name);
@@ -745,22 +679,63 @@
           }
         }
 
-        function formatSuggestion(sug) {
-          // The lookup API doesn't return a county today; read it if it ever does, else leave empty.
-          const {
-            street_line = '',
-            secondary = '',
-            entries = 0,
-            city = '',
-            county = '',
-            state = '',
-            zipcode = '',
-          } = sug;
-          const streetPart = street_line + (secondary ? ` ${secondary}` : '');
-          const hasMore = entries > 1;
-          const secText = hasMore ? `${secondary} (${entries} more entries)` : secondary;
-          const displayText = `${street_line}${secondary || hasMore ? ' ' : ''}${secText} ${city}, ${state} ${zipcode}`;
-          return { streetPart, city, county, state, zip: zipcode, displayText, entries };
+        async function requestSmarty(url, params) {
+          const apiKey = readSetting(API_KEY_SETTING);
+          if (!apiKey) return null;
+          try {
+            const response = await fetch(`${url}?${new URLSearchParams({ 'auth-id': apiKey, ...params })}`);
+            if (!response.ok) {
+              console.warn('Smarty request failed:', url, response.status, await response.text());
+              return null;
+            }
+            return await response.json();
+          } catch (error) {
+            console.warn('Smarty request error:', url, error);
+            return null;
+          }
+        }
+
+        async function lookupSuggestions(search, selected) {
+          const params = { search };
+          if (selected) params.selected = selected;
+          const result = await requestSmarty(CONFIG.lookupApiUrl, params);
+          return result?.suggestions || [];
+        }
+
+        async function lookupCounty({ street, city, state, zipCode }) {
+          const candidates = await requestSmarty(CONFIG.streetApiUrl, { street, city, state, zipcode: zipCode });
+          return candidates?.[0]?.metadata?.county_name || '';
+        }
+
+        async function populateCounty() {
+          const requestId = ++countyRequestId;
+          countyEl.placeholder = 'Looking up county…';
+          const county = await lookupCounty(getData());
+          if (requestId !== countyRequestId) return;
+          countyEl.placeholder = countyPlaceholder();
+          setData({ county });
+          setVerified(Boolean(county));
+        }
+
+        function formatSuggestion({
+          street_line = '',
+          secondary = '',
+          entries = 0,
+          city = '',
+          state = '',
+          zipcode = '',
+        }) {
+          const hasMoreEntries = entries > 1;
+          const secondaryText = hasMoreEntries ? `${secondary} (${entries} more entries)` : secondary;
+          return {
+            street: secondary ? `${street_line} ${secondary}` : street_line,
+            city,
+            state,
+            zipCode: zipcode,
+            hasMoreEntries,
+            displayText: `${street_line}${secondaryText ? ' ' : ''}${secondaryText} ${city}, ${state} ${zipcode}`,
+            drillDownSelection: `${street_line} ${secondary} (${entries}) ${city} ${state} ${zipcode}`,
+          };
         }
 
         function commonPrefixLength(a, b) {
@@ -770,324 +745,202 @@
           return a.length;
         }
 
-        async function lookup(search, selected = '') {
-          const apiKey = JFCustomWidget.getWidgetSetting(API_KEY_SETTING);
-          if (!apiKey) return [];
-          const params = new URLSearchParams({ 'auth-id': apiKey, search });
-          if (selected) params.set('selected', selected);
-          try {
-            const res = await fetch(`${CONFIG.lookupApiUrl}?${params}`);
-            if (!res.ok) {
-              console.warn('Smarty lookup failed:', res.status, await res.text());
-              return [];
-            }
-            const data = await res.json();
-            return (data && data.suggestions) || [];
-          } catch (err) {
-            console.warn('Smarty lookup error:', err);
-            return [];
-          }
-        }
-
-        // US Street API: returns an array of candidates; the county is in metadata.county_name.
-        async function lookupCounty({ street, city, state, zip }) {
-          const apiKey = JFCustomWidget.getWidgetSetting(API_KEY_SETTING);
-          if (!apiKey) return '';
-          const params = new URLSearchParams({
-            'auth-id': apiKey,
-            street,
-            city,
-            state,
-            'zipcode': zip,
-          });
-          try {
-            const res = await fetch(`${CONFIG.streetApiUrl}?${params}`);
-            if (!res.ok) {
-              console.warn('Smarty street lookup failed:', res.status, await res.text());
-              return '';
-            }
-            const data = await res.json();
-            const candidate = Array.isArray(data) ? data[0] : null;
-            if (!candidate) console.warn('Smarty street lookup: no match for', street, city, state, zip);
-            return (candidate && candidate.metadata && candidate.metadata.county_name) || '';
-          } catch (err) {
-            console.warn('Smarty street lookup error:', err);
-            return '';
-          }
-        }
-
-        // Fill County from the current City/State/Zip/Street values.
-        async function populateCounty() {
-          const seq = ++countySeq;
-          const { street, city, state, zip } = getData();
-          const placeholder = countyEl.placeholder;
-          countyEl.placeholder = 'Looking up county…';
-          const county = await lookupCounty({ street: street.trim(), city, state, zip });
-          if (seq !== countySeq) return; // user edited a field or a newer lookup started
-          countyEl.placeholder = placeholder;
-          setData({ county });
-          setVerified(!!county); // verified = suggestion picked AND county found
-        }
-
-        function cancelCountyLookup() {
-          countySeq++;
-          countyEl.placeholder = isUS() ? 'County' : 'County (US only)';
-        }
-
-        /* ---------- menu rendering ---------- */
-        function openMenu(open) {
+        function setMenuOpen(open) {
           menuOpen = open;
           menu.classList.toggle('open', open);
           streetEl.setAttribute('aria-expanded', String(open));
         }
 
-        function renderMenu() {
-          menu.innerHTML = '';
-          if (!menuOpen) return;
+        function createMenuItem(suggestion, index) {
+          const { displayText, hasMoreEntries } = formatSuggestion(suggestion);
+          const typedLength = commonPrefixLength(displayText, streetEl.value);
+          const isActive = index === activeIndex;
 
-          if (suggestions.length === 0) {
-            if (CONFIG.manualEntry) {
-              openMenu(false);
-              return;
-            }
-            const li = document.createElement('li');
-            li.className = 'ui-state-disabled';
-            const div = document.createElement('div');
-            div.textContent = 'Unable to verify the address.';
-            li.appendChild(div);
-            menu.appendChild(li);
-            return;
+          const option = document.createElement('div');
+          option.id = `addr-opt-${index}`;
+          option.setAttribute('role', 'option');
+          option.setAttribute('aria-selected', String(isActive));
+          option.tabIndex = -1;
+
+          const untypedText = document.createElement('b');
+          untypedText.textContent = displayText.slice(typedLength);
+          option.append(displayText.slice(0, typedLength), untypedText);
+
+          if (hasMoreEntries) {
+            const caret = document.createElement('span');
+            caret.className = 'caret';
+            option.append(caret);
           }
 
-          suggestions.forEach((sug, i) => {
-            const { displayText, entries } = formatSuggestion(sug);
-            const split = commonPrefixLength(displayText, streetEl.value);
-
-            const li = document.createElement('li');
-            if (i === activeIndex) li.className = 'ui-state-focus';
-            if (entries > 1) li.classList.add('has-entries');
-
-            const div = document.createElement('div');
-            div.id = `addr-opt-${i}`;
-            div.setAttribute('role', 'option');
-            div.setAttribute('aria-selected', String(i === activeIndex));
-            div.tabIndex = -1;
-
-            div.appendChild(document.createTextNode(displayText.slice(0, split)));
-            const b = document.createElement('b');
-            b.textContent = displayText.slice(split);
-            div.appendChild(b);
-
-            if (entries > 1) {
-              const caret = document.createElement('span');
-              caret.className = 'caret';
-              div.appendChild(caret);
-            }
-
-            // mousedown (not click) so it fires before the input's blur
-            div.addEventListener('mousedown', (e) => {
-              e.preventDefault();
-              selectSuggestion(sug);
-            });
-            div.addEventListener('mouseenter', () => setActive(i));
-
-            li.appendChild(div);
-            menu.appendChild(li);
+          option.addEventListener('mousedown', (event) => {
+            event.preventDefault();
+            selectSuggestion(suggestion);
           });
+          option.addEventListener('mouseenter', () => setActive(index));
 
-          if (activeIndex >= 0) {
-            streetEl.setAttribute('aria-activedescendant', `addr-opt-${activeIndex}`);
-            const el = menu.children[activeIndex];
-            if (el) el.scrollIntoView({ block: 'nearest' });
+          const item = document.createElement('li');
+          item.classList.toggle('ui-state-focus', isActive);
+          item.classList.toggle('has-entries', hasMoreEntries);
+          item.append(option);
+          return item;
+        }
+
+        function renderMenu() {
+          menu.replaceChildren(...suggestions.map(createMenuItem));
+          const activeItem = menu.children[activeIndex];
+          if (activeItem) {
+            streetEl.setAttribute('aria-activedescendant', activeItem.firstElementChild.id);
+            activeItem.scrollIntoView({ block: 'nearest' });
           } else {
             streetEl.removeAttribute('aria-activedescendant');
           }
         }
 
-        function setActive(i) {
-          activeIndex = i;
-          [...menu.children].forEach((li, idx) => {
-            li.classList.toggle('ui-state-focus', idx === i);
-            const opt = li.firstChild;
-            if (opt && opt.setAttribute) opt.setAttribute('aria-selected', String(idx === i));
+        function setActive(index) {
+          activeIndex = index;
+          Array.from(menu.children).forEach((item, itemIndex) => {
+            const isActive = itemIndex === index;
+            item.classList.toggle('ui-state-focus', isActive);
+            item.firstElementChild.setAttribute('aria-selected', String(isActive));
           });
         }
 
-        async function fetchSuggestions(search, selected) {
-          const seq = ++requestSeq;
-          const results = await lookup(search, selected);
-          if (seq !== requestSeq) return; // a newer request superseded this one
-          activeIndex = -1;
-          suggestions = results;
-          openMenu(results.length > 0 || !CONFIG.manualEntry);
-          renderMenu();
-        }
-
-        /* ---------- selection ---------- */
-        function selectSuggestion(sug) {
-          const { streetPart, city, county, state, zip, displayText, entries } = formatSuggestion(sug);
-
-          if (entries > 1) {
-            // Multi-unit building: drill down into its secondary entries
-            setData({ street: streetPart + ' ', city, county, state, zip });
-            setVerified(false); // a specific unit hasn't been chosen yet
-            cancelCountyLookup();
-            const selected = displayText.replace(' more entries', '').replace(',', '').replace('\n', '');
-            fetchSuggestions(streetPart, selected);
-            streetEl.focus();
-          } else {
-            setData({ street: streetPart, city, county, state, zip });
-            setVerified(false); // ticked only once the county lookup succeeds
-            suggestions = [];
-            openMenu(false);
-            renderMenu();
-            populateCounty(); // 2nd call: US Street API -> county, then tick the checkbox
-          }
-          activeIndex = -1;
-          hideError();
-        }
-
-        /* ---------- events ---------- */
-        streetEl.addEventListener('input', () => {
-          const val = streetEl.value;
-          setVerified(false);
-          cancelCountyLookup();
-          // In locked mode, editing the street invalidates the previously selected city/county/state/zip
-          // (outside the US the user types every field, so nothing is cleared)
-          if (isUS() && ((val.length > 0 && !CONFIG.manualEntry) || val === '')) {
-            detailInputs.forEach((el) => (el.value = ''));
-          }
-          syncValue();
-          if (CONFIG.manualEntry || !isUS()) hideError();
-
+        function resetSuggestions() {
           clearTimeout(debounceTimer);
-          if (val.trim() && isUS()) {
-            // Smarty autocomplete is US-only
-            debounceTimer = setTimeout(() => fetchSuggestions(val), CONFIG.debounceMs);
-          } else {
-            requestSeq++;
-            suggestions = [];
-            openMenu(false);
-            renderMenu();
-          }
-        });
-
-        streetEl.addEventListener('keydown', (e) => {
-          if (!menuOpen || suggestions.length === 0) return;
-          if (e.key === 'ArrowDown') {
-            e.preventDefault();
-            setActive(Math.min(activeIndex + 1, suggestions.length - 1));
-            renderMenu();
-          } else if (e.key === 'ArrowUp') {
-            e.preventDefault();
-            setActive(Math.max(activeIndex - 1, 0));
-            renderMenu();
-          } else if (e.key === 'Enter') {
-            if (activeIndex >= 0) {
-              e.preventDefault();
-              selectSuggestion(suggestions[activeIndex]);
-            }
-          } else if (e.key === 'Escape') {
-            openMenu(false);
-          }
-        });
-
-        streetEl.addEventListener('blur', () => {
-          setTimeout(() => openMenu(false), 150);
-        });
-
-        detailInputs.forEach((el) =>
-          el.addEventListener('input', () => {
-            setVerified(false);
-            cancelCountyLookup();
-            syncValue();
-            hideError();
-          }),
-        );
-
-        // Changing country drops any verification and stops pending Smarty work.
-        // Outside the US there is no County and no autocomplete, so the address stays ADDRESS_NOT_VERIFIED.
-        countryEl.addEventListener('change', () => {
-          clearTimeout(debounceTimer);
-          requestSeq++; // ignore in-flight suggestion requests
-          cancelCountyLookup(); // ignore in-flight county requests
+          suggestionRequestId++;
           suggestions = [];
           activeIndex = -1;
-          openMenu(false);
+          setMenuOpen(false);
           renderMenu();
-
-          if (!isUS()) {
-            countyEl.value = '';
-          } else if (!CONFIG.manualEntry) {
-            // Locked US fields may only hold lookup results, so drop what was typed for the other country
-            detailInputs.forEach((el) => (el.value = ''));
-          }
-          applyCountryMode();
-          setVerified(false);
-          hideError();
-        });
-
-        document.addEventListener('mousedown', (e) => {
-          if (!widget.contains(e.target)) openMenu(false);
-        });
-
-        /* ---------- validation / submit ---------- */
-        function showError() {
-          widget.classList.add('has-error');
         }
+
+        async function fetchSuggestions(search, selected) {
+          const requestId = ++suggestionRequestId;
+          const results = await lookupSuggestions(search, selected);
+          if (requestId !== suggestionRequestId) return;
+          suggestions = results;
+          activeIndex = -1;
+          setMenuOpen(results.length > 0);
+          renderMenu();
+        }
+
+        function selectSuggestion(suggestion) {
+          const { street, city, state, zipCode, hasMoreEntries, drillDownSelection } = formatSuggestion(suggestion);
+          invalidateVerification();
+          hideError();
+
+          if (hasMoreEntries) {
+            setData({ street: `${street} `, city, county: '', state, zipCode });
+            activeIndex = -1;
+            fetchSuggestions(street, drillDownSelection);
+            streetEl.focus();
+            return;
+          }
+
+          setData({ street, city, county: '', state, zipCode });
+          resetSuggestions();
+          populateCounty();
+        }
+
         function hideError() {
           widget.classList.remove('has-error');
         }
 
         function validate() {
-          const valid = isValid();
-          if (valid) {
-            hideError();
-          } else {
-            showError();
-          }
+          const valid = isComplete(getData());
+          widget.classList.toggle('has-error', !valid);
           return valid;
         }
 
-        // Every address part is its own property, named after its "...DataElement" widget setting.
-        // Parts without that setting are left out; the demo submit names them after the part instead.
         function buildSubmitPayload(fallbackToPartName) {
-          const data = getWidgetData();
           const payload = {};
-          Object.entries(DATA_ELEMENT_SETTINGS).forEach(([key, setting]) => {
-            const dataElement = JFCustomWidget.getWidgetSetting(setting) || (fallbackToPartName ? key : '');
-            if (dataElement) payload[dataElement] = data[key];
+          Object.entries(getData()).forEach(([part, value]) => {
+            const dataElement =
+              readSetting(`${part}${DATA_ELEMENT_SETTING_SUFFIX}`) || (fallbackToPartName ? part : '');
+            if (dataElement) payload[dataElement] = value;
           });
           return payload;
         }
+
+        streetEl.addEventListener('input', () => {
+          const typedStreet = streetEl.value;
+          if (isUS() && typedStreet === '') detailInputs.forEach((input) => (input.value = ''));
+          invalidateVerification();
+          hideError();
+
+          if (typedStreet.trim() && isUS()) {
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(() => fetchSuggestions(typedStreet), CONFIG.debounceMs);
+          } else {
+            resetSuggestions();
+          }
+        });
+
+        streetEl.addEventListener('keydown', (event) => {
+          if (!menuOpen || suggestions.length === 0) return;
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            const step = event.key === 'ArrowDown' ? 1 : -1;
+            activeIndex = Math.min(Math.max(activeIndex + step, 0), suggestions.length - 1);
+            renderMenu();
+          } else if (event.key === 'Enter' && activeIndex >= 0) {
+            event.preventDefault();
+            selectSuggestion(suggestions[activeIndex]);
+          } else if (event.key === 'Escape') {
+            setMenuOpen(false);
+          }
+        });
+
+        streetEl.addEventListener('blur', () => {
+          setTimeout(() => setMenuOpen(false), CONFIG.menuCloseDelayMs);
+        });
+
+        detailInputs.forEach((input) =>
+          input.addEventListener('input', () => {
+            invalidateVerification();
+            hideError();
+          }),
+        );
+
+        countryEl.addEventListener('change', () => {
+          resetSuggestions();
+          if (!isUS()) countyEl.value = '';
+          applyCountryMode();
+          invalidateVerification();
+          hideError();
+        });
+
+        document.addEventListener('mousedown', (event) => {
+          if (!widget.contains(event.target)) setMenuOpen(false);
+        });
 
         JFCustomWidget.subscribe('submit', () => {
           JFCustomWidget.sendSubmit({ value: JSON.stringify(buildSubmitPayload(false)), valid: validate() });
         });
 
-        // Simulates the Jotform submit: shows the JSON instead of sending it
-        document.getElementById('demoForm').addEventListener('submit', (e) => {
-          e.preventDefault();
+        document.getElementById('demoForm').addEventListener('submit', (event) => {
+          event.preventDefault();
           const output = document.getElementById('output');
           output.textContent = validate() ? JSON.stringify(buildSubmitPayload(true), null, 2) : '';
         });
 
-        // Public API for host pages
         window.SmartyAddressWidget = {
-          getValue: () => ({
-            ...buildValue(getData()),
-            verified: verifiedBox.checked,
-            verificationStatus: verifiedValue.value,
-          }),
-          // Values set from code didn't come from the lookup, so they count as not verified
-          setValue: (s) => {
-            if (s.country && COUNTRIES.includes(s.country)) {
-              countryEl.value = s.country;
+          getValue: () => {
+            const data = getData();
+            return {
+              valid: isComplete(data),
+              value: buildCombinedValue(data),
+              verified: data.addressVerified === VERIFIED,
+              verificationStatus: data.addressVerified,
+            };
+          },
+          setValue: (address) => {
+            if (COUNTRIES.includes(address.country)) {
+              countryEl.value = address.country;
               countryEl.dispatchEvent(new Event('change'));
             }
-            if (!isUS()) s = { ...s, county: '' };
-            setData(s);
-            setVerified(false);
+            invalidateVerification();
+            setData(isUS() ? address : { ...address, county: '' });
           },
         };
       })();
