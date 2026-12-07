@@ -171,26 +171,11 @@
         border-left: 6px solid var(--muted);
       }
       .verified-status {
+        visibility: hidden;
+        height: 0;
+        width: 0;
         display: flex;
-        align-items: center;
-        gap: 8px;
-        margin-top: 16px;
-        font-size: 14px;
-        font-weight: 500;
-        color: #8d8fa8; /* gray = not verified */
-        cursor: default;
-        user-select: none;
       }
-      .verified-status input[type='checkbox'] {
-        width: 16px;
-        height: 16px;
-        margin: 0;
-        accent-color: #18bd5b;
-        cursor: default;
-      }
-      .verified-status.is-verified {
-        color: #18a84f;
-      } /* green = verified */
       .error-message {
         display: none;
         margin-top: 8px;
@@ -266,11 +251,10 @@
             </div>
           </div>
         </div>
-        <!-- Read-only: set by the widget when an address is picked from the lookup
         <label class="verified-status" id="verifiedStatus">
           <input type="checkbox" id="addressVerified" disabled />
           <span id="verifiedText" aria-live="polite">Address is not verified</span>
-        </label> -->
+        </label>
         <!-- Submitted verification status (disabled checkboxes aren't submitted, so it lives here) -->
         <input type="hidden" name="addressVerified" id="addressVerifiedValue" value="ADDRESS_NOT_VERIFIED" />
         <!-- Combined value in the same format Jotform stores -->
