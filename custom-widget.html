@@ -820,7 +820,7 @@
 
         countryEl.addEventListener('change', () => {
           resetSuggestions();
-          if (!isUS()) countyEl.value = '';
+          Object.values(inputs).forEach((input) => (input.value = ''));
           applyCountryMode();
           onAddressChanged();
         });
